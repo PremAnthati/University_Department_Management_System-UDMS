@@ -1,0 +1,219 @@
+.campus-home {
+  --forest: #173e32;
+  --ink: #152f25;
+  --muted: #526158;
+  --line: #dce2d8;
+  --motion: cubic-bezier(0.22, 1, 0.36, 1);
+  width: min(100% - 80px, 1360px);
+  margin-inline: auto;
+}
+
+.campus-header {
+  min-height: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.campus-brand,
+.campus-header-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--forest);
+  text-decoration: none;
+}
+
+.campus-brand {
+  font-size: 1.15rem;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+}
+
+.campus-brand-mark,
+.campus-portal-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  flex-shrink: 0;
+}
+
+.campus-brand-mark {
+  color: #f7f6ed;
+  background: var(--forest);
+}
+
+.campus-brand-mark svg,
+.campus-portal-icon svg {
+  width: 23px;
+  height: 23px;
+}
+
+.campus-header-link {
+  gap: 8px;
+  min-height: 44px;
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-underline-offset: 4px;
+}
+
+.campus-header-link:hover {
+  text-decoration: underline;
+}
+
+.campus-main {
+  display: grid;
+  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+  align-items: stretch;
+  gap: clamp(30px, 5vw, 82px);
+  padding-block: 26px 40px;
+}
+
+.campus-content {
+  align-self: center;
+  padding-block: 44px;
+  animation: campus-enter 520ms var(--motion) both;
+}
+
+.campus-content h1 {
+  margin: 0;
+  color: var(--ink);
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  font-size: clamp(2.95rem, 5.05vw, 5.15rem);
+  font-weight: 500;
+  line-height: 0.97;
+  letter-spacing: -0.057em;
+}
+
+.campus-portals {
+  display: grid;
+  max-width: 465px;
+  margin-top: 32px;
+  gap: 12px;
+}
+
+.campus-portal {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 15px;
+  min-height: 83px;
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: #fffefa;
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 200ms ease, background-color 200ms ease, box-shadow 250ms var(--motion), transform 250ms var(--motion);
+}
+
+.campus-portal-icon {
+  background: #e5eee7;
+  color: #275740;
+}
+
+.campus-portal + .campus-portal .campus-portal-icon {
+  background: #f4ecda;
+  color: #634d24;
+}
+
+.campus-portal-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.campus-portal-copy strong {
+  font-size: 0.98rem;
+  line-height: 1.25;
+}
+
+.campus-portal-copy > span {
+  color: var(--muted);
+  font-size: 0.83rem;
+  line-height: 1.35;
+}
+
+.campus-portal-arrow {
+  align-self: center;
+  padding-inline: 4px;
+  color: var(--forest);
+  font-size: 1.25rem;
+  transition: transform 250ms var(--motion);
+}
+
+.campus-portal:hover,
+.campus-portal:focus-visible {
+  border-color: #92aa99;
+  background: #fff;
+  box-shadow: 0 10px 24px rgb(23 62 50 / 9%);
+  transform: translateY(-2px);
+}
+
+.campus-portal:hover .campus-portal-arrow,
+.campus-portal:focus-visible .campus-portal-arrow {
+  transform: translate(2px, -2px);
+}
+
+.campus-portal:active {
+  transform: translateY(0);
+}
+
+.campus-home a:focus-visible {
+  outline: 2px solid #2e6c4d;
+  outline-offset: 4px;
+}
+
+.campus-photo {
+  position: relative;
+  min-height: clamp(510px, 70svh, 760px);
+  overflow: hidden;
+  border-radius: 22px;
+  background: #3c5747;
+  animation: campus-photo-enter 640ms var(--motion) both;
+}
+
+.campus-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 52% 55%;
+}
+
+@keyframes campus-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes campus-photo-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 850px) {
+  .campus-home { width: min(100% - 48px, 620px); }
+  .campus-main { grid-template-columns: 1fr; gap: 28px; padding-top: 42px; }
+  .campus-content { padding-block: 0; }
+  .campus-content h1 { font-size: clamp(2.8rem, 8vw, 4.8rem); }
+  .campus-title-break { display: none; }
+  .campus-photo { min-height: 0; aspect-ratio: 1.5; }
+}
+
+@media (max-width: 420px) {
+  .campus-home { width: calc(100% - 32px); }
+  .campus-header { min-height: 66px; }
+  .campus-main { padding-top: 32px; }
+  .campus-portal { gap: 11px; padding: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .campus-content,
+  .campus-photo { animation: none; }
+  .campus-portal,
+  .campus-portal-arrow { transition: none; transform: none !important; }
+}

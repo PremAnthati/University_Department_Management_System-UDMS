@@ -1,0 +1,93 @@
+.portal-sign-in {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100svh;
+  place-items: center;
+  padding: 24px 16px;
+  background: radial-gradient(ellipse at 15% 10%, #dce9df, transparent 62%), #f5f6ef;
+  color: #183329;
+  text-align: left;
+}
+
+.portal-sign-in-card {
+  width: min(100%, 440px);
+  padding: clamp(24px, 6vw, 44px);
+  background: #fffefa;
+  border: 1px solid #dce4db;
+  border-radius: 18px;
+  box-shadow: 0 18px 55px rgb(23 62 50 / 10%);
+  animation: portal-sign-in-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.portal-sign-in-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 22px;
+  border-radius: 10px;
+  background: #245740;
+  color: #fff;
+}
+
+.portal-sign-in-mark svg { width: 25px; height: 25px; }
+
+.portal-sign-in-card h1 {
+  margin: 0 0 8px;
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  font-size: clamp(1.8rem, 6vw, 2.45rem);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1.03;
+}
+
+.portal-sign-in-description { margin: 0 0 24px; color: #526159; font-size: 0.93rem; }
+.portal-sign-in-field { display: grid; gap: 6px; margin-bottom: 15px; }
+.portal-sign-in-field label { color: #243a30; font-size: 0.85rem; font-weight: 650; }
+
+.portal-sign-in-field input {
+  width: 100%;
+  min-height: 46px;
+  padding: 9px 12px;
+  border: 1px solid #b9c8bd;
+  border-radius: 8px;
+  background: #fff;
+  color: #183329;
+  font: inherit;
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.portal-sign-in-field input:focus { border-color: #2e6c4d; box-shadow: 0 0 0 3px #e0ece2; outline: none; }
+
+.portal-sign-in-submit {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 4px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 8px;
+  color: #fff;
+  background: #245740;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.portal-sign-in-submit:hover:not(:disabled) { background: #183e2d; box-shadow: 0 5px 12px rgb(23 62 50 / 16%); }
+.portal-sign-in-submit:disabled { opacity: 0.65; cursor: progress; }
+.portal-sign-in button:focus-visible { outline: 2px solid #2e6c4d; outline-offset: 3px; }
+
+.portal-sign-in-error {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: #faeae8;
+  color: #8c2d27;
+  font-size: 0.875rem;
+}
+
+@keyframes portal-sign-in-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
