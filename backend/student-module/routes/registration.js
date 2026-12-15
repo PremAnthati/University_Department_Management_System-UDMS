@@ -55,10 +55,11 @@ router.get('/departments', async (req, res) => {
   try {
     const db = getAdminDb();
     const Department = getCachedModel(db, 'Department', departmentSchema);
-    const departments = await Department.find({ status: 'active' }).sort({ name: 1 }).lean();
+    const departments = await Department.find({ status: { $in: ['active', null] } }).sort({ name: 1 }).lean();
 
     if (departments.length > 0) {
-      return res.json(departments.map(d => d.name));
+      const names = departments.map(d => d.name).filter(Boolean);
+      if (names.length) return res.json(names);
     }
     res.json(DEFAULT_DEPARTMENTS);
   } catch (error) {

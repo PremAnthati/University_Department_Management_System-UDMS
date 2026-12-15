@@ -5,15 +5,17 @@ import './StudentManagement.css';
 
 interface Student {
   _id: string;
-  name: string;
+  name?: string;
+  full_name?: string;
   email: string;
-  studentId: string;
+  studentId?: string;
+  registration_id?: string;
   department: string;
   year: number;
   semester: string;
-  status: string;
+  status?: string;
   academicInfo?: {
-    gpa: number;
+    gpa?: number;
     totalCredits: number;
     major: string;
     minor?: string;
@@ -23,51 +25,105 @@ interface Student {
   updatedAt?: string;
 }
 
+interface Course {
+  _id: string;
+  courseCode: string;
+  courseName: string;
+  status?: string;
+}
+
+const studentName = (student: Student) =>
+  student.name || student.full_name || student.studentId || student.registration_id || 'Student';
+
 const StudentManagement: React.FC = () => {
   const [students, setStudents] = useState<Student[]>([]);
   const [pendingStudents, setPendingStudents] = useState<Student[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState(false);
+  const [reviewing, setReviewing] = useState('');
+  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  const [availableCourses, setAvailableCourses] = useState<Course[]>([]);
+  const [enrolledCourses, setEnrolledCourses] = useState<Course[]>([]);
+  const [courseId, setCourseId] = useState('');
+  const [courseBusy, setCourseBusy] = useState(false);
+  const [courseError, setCourseError] = useState('');
+  const coursePanel = React.useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     fetchStudents();
   }, []);
 
-  const fetchStudents = async () => {
+  useEffect(() => {
+    if (selectedStudent) coursePanel.current?.focus();
+  }, [selectedStudent]);
+
+  async function fetchStudents() {
+    setLoadError(false);
+    setLoading(true);
+    const [all, pending] = await Promise.allSettled([
+      api.get<Student[]>('/students'),
+      api.get<Student[]>('/students/pending'),
+    ]);
+    if (all.status === 'fulfilled') setStudents(all.value.data);
+    if (pending.status === 'fulfilled') setPendingStudents(pending.value.data);
+    if (all.status === 'rejected' || pending.status === 'rejected') setLoadError(true);
+    setLoading(false);
+  }
+
+  async function reviewStudent(id: string, decision: 'approve' | 'reject') {
+    setError('');
+    setReviewing(id);
     try {
-      const [allResponse, pendingResponse] = await Promise.all([
-        api.get('/students'),
-        api.get('/students/pending')
+      await api.patch(`/students/${id}/${decision}`);
+      await fetchStudents();
+    } catch {
+      setError(`Couldn't ${decision} the request. Try again.`);
+    } finally {
+      setReviewing('');
+    }
+  }
+
+  async function openCourses(student: Student) {
+    setSelectedStudent(student);
+    setCourseId('');
+    setAvailableCourses([]);
+    setEnrolledCourses([]);
+    setCourseError('');
+    setCourseBusy(true);
+    try {
+      const [all, enrolled] = await Promise.all([
+        api.get<Course[]>('/courses'),
+        api.get<Course[]>(`/courses/student/${student._id}`),
       ]);
-      setStudents(allResponse.data as Student[]);
-      setPendingStudents(pendingResponse.data as Student[]);
-    } catch (error) {
-      console.error('Error fetching students:', error);
-      // Handle fetch failures gracefully
-      setStudents([]);
-      setPendingStudents([]);
+      setAvailableCourses(all.data);
+      setEnrolledCourses(enrolled.data);
+    } catch {
+      setCourseError('Could not load courses. Close this panel and try again.');
+    } finally {
+      setCourseBusy(false);
     }
-  };
+  }
 
-  const handleApprove = async (id: string) => {
+  async function updateEnrollment(id: string, action: 'enroll' | 'unenroll') {
+    if (!selectedStudent || !id) return;
+    setCourseBusy(true);
+    setCourseError('');
     try {
-      await api.patch(`/students/${id}/approve`);
-      fetchStudents();
-    } catch (error) {
-      console.error('Error approving student:', error);
-      // Handle approval failure gracefully
-      alert('Failed to approve student. Please try again.');
+      await api.post(`/students/${selectedStudent._id}/${action}/${id}`);
+      const enrolled = await api.get<Course[]>(`/courses/student/${selectedStudent._id}`);
+      setEnrolledCourses(enrolled.data);
+      setCourseId('');
+    } catch (err: any) {
+      setCourseError(err.response?.data?.message || 'Could not update enrollment. Try again.');
+    } finally {
+      setCourseBusy(false);
     }
-  };
+  }
 
-  const handleReject = async (id: string) => {
-    try {
-      await api.patch(`/students/${id}/reject`);
-      fetchStudents();
-    } catch (error) {
-      console.error('Error rejecting student:', error);
-      // Handle rejection failure gracefully
-      alert('Failed to reject student. Please try again.');
-    }
-  };
+  const assignableCourses = availableCourses.filter(course =>
+    (!course.status || course.status === 'active') && !enrolledCourses.some(enrolled => enrolled._id === course._id)
+  );
 
   return (
     <div className="student-management-container">
@@ -108,6 +164,13 @@ const StudentManagement: React.FC = () => {
 
       <main className="main-content">
         <div className="content-wrapper">
+          {loading && <p role="status">Loading students…</p>}
+          {loadError && (
+            <div role="alert">
+              Could not load all student records. <button type="button" onClick={fetchStudents}>Retry</button>
+            </div>
+          )}
+          {error && <p role="alert">{error}</p>}
 
           {/* Stats Overview Cards */}
           <div className="stats-grid">
@@ -185,19 +248,19 @@ const StudentManagement: React.FC = () => {
                         <td>
                           <div className="student-info">
                             <div className="student-avatar pending">
-                              {student.name.charAt(0).toUpperCase()}
+                              {studentName(student).charAt(0).toUpperCase()}
                             </div>
                             <div>
-                              <div className="student-name">{student.name}</div>
+                              <div className="student-name">{studentName(student)}</div>
                               <div className="student-email">{student.email}</div>
                             </div>
                           </div>
                         </td>
                         <td>
                           <div className="academic-info">
-                            <div className="student-id">{student.studentId}</div>
-                            <div className="student-department">{student.department}</div>
-                            <div className="student-year">Year {student.year}</div>
+                            <div className="student-id">{student.studentId || student.registration_id || '—'}</div>
+                            <div className="student-department">{student.department || '—'}</div>
+                            <div className="student-year">{student.year ? `Year ${student.year}` : 'Year unavailable'}</div>
                           </div>
                         </td>
                         <td>
@@ -208,13 +271,17 @@ const StudentManagement: React.FC = () => {
                         <td>
                           <div className="action-buttons">
                             <button
-                              onClick={() => handleApprove(student._id)}
+                              type="button"
+                              disabled={!!reviewing}
+                              onClick={() => reviewStudent(student._id, 'approve')}
                               className="action-btn approve"
                             >
                               ✓ Approve
                             </button>
                             <button
-                              onClick={() => handleReject(student._id)}
+                              type="button"
+                              disabled={!!reviewing}
+                              onClick={() => reviewStudent(student._id, 'reject')}
                               className="action-btn reject"
                             >
                               ✗ Reject
@@ -228,7 +295,7 @@ const StudentManagement: React.FC = () => {
               </div>
             </div>
 
-            {pendingStudents.length === 0 && (
+            {!loading && !loadError && pendingStudents.length === 0 && (
               <div className="empty-state">
                 <div className="empty-state-icon">
                   <svg className="h-10 w-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -262,6 +329,45 @@ const StudentManagement: React.FC = () => {
               </div>
             </div>
 
+            {selectedStudent && (
+              <div className="student-enrollment-panel" aria-labelledby="course-panel-title">
+                <div className="action-buttons">
+                  <h3 id="course-panel-title" ref={coursePanel} tabIndex={-1}>
+                    Courses for {studentName(selectedStudent)}
+                  </h3>
+                  <button type="button" className="action-btn" disabled={courseBusy}
+                    onClick={() => setSelectedStudent(null)}>Close</button>
+                </div>
+                {courseError && <p role="alert">{courseError}</p>}
+                {courseBusy && <p role="status">Updating courses…</p>}
+                {enrolledCourses.length > 0 ? (
+                  <ul>
+                    {enrolledCourses.map(course => (
+                      <li key={course._id}>
+                        <span>{course.courseCode} · {course.courseName}</span>
+                        <button type="button" className="action-btn reject" disabled={courseBusy}
+                          aria-label={`Remove ${course.courseName}`}
+                          onClick={() => updateEnrollment(course._id, 'unenroll')}>Remove</button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : !courseBusy && !courseError && <p>No courses assigned.</p>}
+                <form onSubmit={event => { event.preventDefault(); void updateEnrollment(courseId, 'enroll'); }}>
+                  <label htmlFor="course-to-assign">Course to assign</label>
+                  <select id="course-to-assign" value={courseId} disabled={courseBusy || !assignableCourses.length}
+                    onChange={event => setCourseId(event.target.value)} required>
+                    <option value="">{assignableCourses.length ? 'Select a course' : 'No courses available'}</option>
+                    {assignableCourses.map(course => (
+                      <option key={course._id} value={course._id}>{course.courseCode} · {course.courseName}</option>
+                    ))}
+                  </select>
+                  <button type="submit" className="action-btn approve" disabled={courseBusy || !courseId}>
+                    Assign course
+                  </button>
+                </form>
+              </div>
+            )}
+
             <div className="table-container">
               <div className="table-scroll">
                 <table className="data-table">
@@ -271,6 +377,7 @@ const StudentManagement: React.FC = () => {
                       <th className="text-left">Academic Info</th>
                       <th className="text-left">Status</th>
                       <th className="text-left">Created Date</th>
+                      <th className="text-left">Courses</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -283,22 +390,22 @@ const StudentManagement: React.FC = () => {
                               student.status === 'rejected' ? 'rejected' :
                               'default'
                             }`}>
-                              {student.name.charAt(0).toUpperCase()}
+                              {studentName(student).charAt(0).toUpperCase()}
                             </div>
                             <div>
-                              <div className="student-name">{student.name}</div>
+                              <div className="student-name">{studentName(student)}</div>
                               <div className="student-email">{student.email}</div>
                             </div>
                           </div>
                         </td>
                         <td>
                           <div className="academic-info">
-                            <div className="student-id">{student.studentId}</div>
-                            <div className="student-department">{student.department}</div>
-                            <div className="student-year">Year {student.year}</div>
+                            <div className="student-id">{student.studentId || student.registration_id || '—'}</div>
+                            <div className="student-department">{student.department || '—'}</div>
+                            <div className="student-year">{student.year ? `Year ${student.year}` : 'Year unavailable'}</div>
                             {student.academicInfo && (
                               <>
-                                <div className="student-gpa">GPA: {student.academicInfo.gpa.toFixed(2)}</div>
+                                <div className="student-gpa">GPA: {student.academicInfo.gpa?.toFixed(2) ?? '—'}</div>
                                 <div className="student-credits">Credits: {student.academicInfo.totalCredits}</div>
                                 <div className="student-major">Major: {student.academicInfo.major}</div>
                                 {student.academicInfo.minor && (
@@ -309,12 +416,18 @@ const StudentManagement: React.FC = () => {
                           </div>
                         </td>
                         <td>
-                          <span className={`status-badge ${student.status.toLowerCase()}`}>
-                            {student.status}
+                          <span className={`status-badge ${student.status?.toLowerCase() || 'default'}`}>
+                            {student.status || 'Unknown'}
                           </span>
                         </td>
                         <td className="student-year">
                           {student.createdAt ? new Date(student.createdAt).toLocaleDateString() : 'N/A'}
+                        </td>
+                        <td>
+                          <button type="button" className="action-btn approve" disabled={courseBusy}
+                            onClick={() => openCourses(student)}>
+                            Manage courses
+                          </button>
                         </td>
                       </tr>
                     ))}

@@ -12,6 +12,7 @@ const STUDENT_SCHEMA = new mongoose.Schema({
   name:       { type: String, required: true },
   email:      { type: String, required: true, unique: true },
   studentId:  { type: String, required: true, unique: true },
+  registration_id: { type: String, default() { return this._id.toString(); } },
   department: { type: String, required: true },
   year:       { type: Number, required: true },
   semester:   { type: String, required: true },

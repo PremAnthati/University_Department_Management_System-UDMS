@@ -1,6 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { body, validationResult } = require('express-validator');
+const { notifyAdminOfRegistration } = require('./notifications');
 const { getStudentModel } = require('../models/SharedStudent');
 const { auth, isEligible, sessions } = require('../middleware/auth');
 const { authenticationLimiter, passwordChangeLimiter, registrationLimiter } = require('../../security');
@@ -25,7 +26,7 @@ router.post('/register', registrationLimiter, [
 
     const Student = getStudentModel();
     const { name, email, studentId, department, year, semester,
-            dateOfBirth, phone, address, emergencyContact, password, selectedCourses } = req.body;
+            dateOfBirth, phone, address, emergencyContact, password } = req.body;
 
     // Check for duplicate email or studentId
     const existing = await Student.findOne({ $or: [{ email }, { studentId }] });
@@ -42,10 +43,10 @@ router.post('/register', registrationLimiter, [
       status: 'pending',
       isActive: false,
       role: 'student',
-      enrolledCourses: selectedCourses || [],
     });
 
     const saved = await student.save();
+    await notifyAdminOfRegistration(saved);
 
     res.status(201).json({
       message: 'Registration successful. Please wait for admin approval.',
@@ -86,7 +87,11 @@ router.post('/login', authenticationLimiter, [
 
     // Must be approved to log in
     if (!isEligible(student)) {
-      return res.status(401).json({ error: 'Account is not active. Please contact administrator.' });
+      const messages = {
+        pending: 'Your access request is awaiting administrator approval.',
+        rejected: 'Your access request was declined. Contact your department for help.',
+      };
+      return res.status(401).json({ error: messages[student.status] || 'Your account is inactive. Contact your department for help.' });
     }
 
     // Update last login (best-effort)

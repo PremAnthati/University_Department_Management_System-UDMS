@@ -3,6 +3,7 @@ const router = express.Router();
 const Student = require('../models/Student');
 const { auth } = require('../middleware/auth');
 const bcrypt = require('bcryptjs');
+const { changeEnrollment } = require('./enrollment');
 
 // Get all students
 router.get('/', auth, async (req, res) => {
@@ -240,78 +241,25 @@ router.patch('/:id/reject', auth, async (req, res) => {
   }
 });
 
-// Enroll student in course (UC-UDMS-CR)
-router.post('/:id/enroll/:courseId', auth, async (req, res) => {
-  try {
-    const student = await Student.findById(req.params.id);
-    const course = await require('../models/Course').findById(req.params.courseId);
+function manageEnrollment(enroll) {
+  return async (req, res) => {
+    try {
+      const { id, courseId } = req.params;
+      const problem = await changeEnrollment(id, courseId, enroll);
+      if (problem) return res.status(problem.status).json({ message: problem.message });
 
-    if (!student) {
-      return res.status(404).json({ message: 'Student not found' });
+      const student = await Student.findById(id)
+        .populate('enrolledCourses', 'courseCode courseName department credits');
+      res.json(student);
+    } catch (error) {
+      console.error('Student enrollment error:', error.message);
+      res.status(500).json({ message: 'Could not update enrollment. Try again.' });
     }
+  };
+}
 
-    if (!course) {
-      return res.status(404).json({ message: 'Course not found' });
-    }
-
-    // Check if student is already enrolled
-    if (student.enrolledCourses.includes(req.params.courseId)) {
-      return res.status(400).json({ message: 'Student already enrolled in this course' });
-    }
-
-    // Check course capacity
-    if (course.enrolledStudents.length >= course.maxStudents) {
-      return res.status(400).json({ message: 'Course is full' });
-    }
-
-    student.enrolledCourses.push(req.params.courseId);
-    course.enrolledStudents.push(req.params.id);
-
-    await student.save();
-    await course.save();
-
-    const updatedStudent = await Student.findById(req.params.id)
-      .populate('enrolledCourses', 'courseCode courseName department credits');
-
-    res.json(updatedStudent);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-});
-
-// Unenroll student from course
-router.post('/:id/unenroll/:courseId', auth, async (req, res) => {
-  try {
-    const student = await Student.findById(req.params.id);
-    const course = await require('../models/Course').findById(req.params.courseId);
-
-    if (!student) {
-      return res.status(404).json({ message: 'Student not found' });
-    }
-
-    if (!course) {
-      return res.status(404).json({ message: 'Course not found' });
-    }
-
-    student.enrolledCourses = student.enrolledCourses.filter(
-      courseId => courseId.toString() !== req.params.courseId
-    );
-
-    course.enrolledStudents = course.enrolledStudents.filter(
-      studentId => studentId.toString() !== req.params.id
-    );
-
-    await student.save();
-    await course.save();
-
-    const updatedStudent = await Student.findById(req.params.id)
-      .populate('enrolledCourses', 'courseCode courseName department credits');
-
-    res.json(updatedStudent);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-});
+router.post('/:id/enroll/:courseId', auth, manageEnrollment(true));
+router.post('/:id/unenroll/:courseId', auth, manageEnrollment(false));
 
 // Get student's grades (UC-UDMS-VG)
 router.get('/:id/grades', auth, async (req, res) => {

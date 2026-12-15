@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const Course = require('../models/Course');
+const Student = require('../models/Student');
+const { changeEnrollment } = require('./enrollment');
 const { auth } = require('../middleware/auth');
 
 // Get all courses
@@ -86,64 +88,25 @@ router.delete('/:id', auth, async (req, res) => {
   }
 });
 
-// Enroll student in course
-router.post('/:id/enroll', auth, async (req, res) => {
-  try {
-    const { studentId } = req.body;
-    const course = await Course.findById(req.params.id);
+function manageEnrollment(enroll) {
+  return async (req, res) => {
+    try {
+      const problem = await changeEnrollment(req.body.studentId, req.params.id, enroll);
+      if (problem) return res.status(problem.status).json({ message: problem.message });
 
-    if (!course) {
-      return res.status(404).json({ message: 'Course not found' });
+      const course = await Course.findById(req.params.id)
+        .populate('faculty', 'name email')
+        .populate('enrolledStudents', 'name email studentId');
+      res.json(course);
+    } catch (error) {
+      console.error('Course enrollment error:', error.message);
+      res.status(500).json({ message: 'Could not update enrollment. Try again.' });
     }
+  };
+}
 
-    // Check if course is full
-    if (course.enrolledStudents.length >= course.maxStudents) {
-      return res.status(400).json({ message: 'Course is full' });
-    }
-
-    // Check if student is already enrolled
-    if (course.enrolledStudents.includes(studentId)) {
-      return res.status(400).json({ message: 'Student already enrolled' });
-    }
-
-    course.enrolledStudents.push(studentId);
-    await course.save();
-
-    const updatedCourse = await Course.findById(req.params.id)
-      .populate('faculty', 'name email')
-      .populate('enrolledStudents', 'name email studentId');
-
-    res.json(updatedCourse);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-});
-
-// Unenroll student from course
-router.post('/:id/unenroll', auth, async (req, res) => {
-  try {
-    const { studentId } = req.body;
-    const course = await Course.findById(req.params.id);
-
-    if (!course) {
-      return res.status(404).json({ message: 'Course not found' });
-    }
-
-    course.enrolledStudents = course.enrolledStudents.filter(
-      id => id.toString() !== studentId
-    );
-
-    await course.save();
-
-    const updatedCourse = await Course.findById(req.params.id)
-      .populate('faculty', 'name email')
-      .populate('enrolledStudents', 'name email studentId');
-
-    res.json(updatedCourse);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-});
+router.post('/:id/enroll', auth, manageEnrollment(true));
+router.post('/:id/unenroll', auth, manageEnrollment(false));
 
 // Get courses by faculty
 router.get('/faculty/:facultyId', auth, async (req, res) => {
@@ -161,7 +124,12 @@ router.get('/faculty/:facultyId', auth, async (req, res) => {
 // Get courses by student
 router.get('/student/:studentId', auth, async (req, res) => {
   try {
-    const courses = await Course.find({ enrolledStudents: req.params.studentId })
+    const student = await Student.findById(req.params.studentId).select('enrolledCourses');
+    if (!student) return res.status(404).json({ message: 'Student not found.' });
+
+    const courses = await Course.find({
+      $or: [{ enrolledStudents: student._id }, { _id: { $in: student.enrolledCourses || [] } }],
+    })
       .populate('faculty', 'name email')
       .sort({ createdAt: -1 });
 

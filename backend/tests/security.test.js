@@ -72,8 +72,10 @@ test('UDMS gateway, admin and student security', { timeout: 65_000 }, async (t) 
   await db.collection('students').insertMany([
     student,
     { ...student, _id: new mongoose.Types.ObjectId(), email: 'pending@example.test',
-      studentId: 'TEST002', status: 'pending', isActive: false },
+      studentId: 'TEST002', registration_id: 'legacy-existing', status: 'pending', isActive: false },
+    { full_name: 'Imported Student', registration_id: 'legacy-import', email: 'imported@example.test' },
   ]);
+  await db.collection('students').createIndex({ registration_id: 1 }, { unique: true });
   await db.collection('fees').insertMany([
     { student: student._id, year: 1, total_amount: 11 },
     { student: new mongoose.Types.ObjectId(), year: 1, total_amount: 22 },
@@ -162,6 +164,90 @@ test('UDMS gateway, admin and student security', { timeout: 65_000 }, async (t) 
     await check('/api/student/auth/profile', 200, {
       method: 'PUT', cookie: studentCookie, data: { name: 'Updated Test Student' },
     });
+  });
+
+  await t.test('access requests, scoped notices and course assignments across both portals', async () => {
+    const headers = { 'X-Forwarded-For': '192.0.2.20' };
+    const call = async (endpoint, status, options = {}) =>
+      check(endpoint, status, { ...options, headers });
+
+    const access = { name: 'Request Student', email: 'request@example.test', studentId: 'REQUEST-1',
+      department: 'Computing', year: 1, semester: '1', password };
+    const registered = await (await call('/api/student/auth/register', 201, { method: 'POST', data: access })).json();
+    assert.equal(registered.student.status, 'pending');
+    assert.equal(registered.student.password, undefined);
+    await call('/api/student/auth/register', 409, { method: 'POST', data: access });
+    const attempt = { method: 'POST', data: { email: access.email, password } };
+    const pendingLogin = await (await call('/api/student/auth/login', 401, attempt)).json();
+    assert.match(pendingLogin.error, /awaiting administrator approval/);
+
+    const pending = await (await call('/api/admin/students/pending', 200, { cookie: adminCookie })).json();
+    const applicant = pending.find((record) => record.studentId === access.studentId);
+    assert.ok(applicant?.registration_id);
+    const roster = await (await call('/api/admin/students', 200, { cookie: adminCookie })).json();
+    assert.ok(roster.some((record) => record.full_name === 'Imported Student'));
+
+    const adminNotices = await (await call('/api/admin/notifications', 200, { cookie: adminCookie })).json();
+    assert.ok(adminNotices.some((notice) => notice.recipientType === 'admins' && notice.message.includes(access.email)));
+    const existingStudentNotices = await (await call('/api/student/student/notifications', 200,
+      { cookie: studentCookie })).json();
+    assert.ok(existingStudentNotices.every((notice) => !notice.message.includes(access.email)));
+
+    const applicantPath = '/api/admin/students/' + applicant._id;
+    await call(applicantPath + '/reject', 200, { method: 'PATCH', cookie: adminCookie });
+    const declinedLogin = await (await call('/api/student/auth/login', 401, attempt)).json();
+    assert.match(declinedLogin.error, /declined/);
+    await call(applicantPath + '/approve', 200, { method: 'PATCH', cookie: adminCookie });
+    const approvedLogin = await call('/api/student/auth/login', 200, attempt);
+    const applicantCookie = approvedLogin.headers.get('set-cookie').split(';')[0];
+
+    const faculty = await db.collection('faculties').insertOne({ name: 'Test Instructor' });
+    const course = await (await call('/api/admin/courses', 201, { cookie: adminCookie, method: 'POST', data: {
+      courseCode: 'TEST102', courseName: 'Enrollment Course', department: 'Computing', faculty: faculty.insertedId,
+      credits: 3, semester: '1', year: 1, maxStudents: 1, schedule: { startTime: '09:00', endTime: '10:00' },
+    } })).json();
+    const coursePath = '/api/admin/courses/' + course._id;
+    const coursesFor = async (cookie) => (await call('/api/student/student/courses', 200, { cookie })).json();
+    await call(coursePath + '/enroll', 200, {
+      method: 'POST', cookie: adminCookie, data: { studentId: applicant._id },
+    });
+    await call(applicantPath + '/enroll/' + course._id, 200, { method: 'POST', cookie: adminCookie });
+    await call(coursePath + '/enroll', 409, {
+      method: 'POST', cookie: adminCookie, data: { studentId: student._id },
+    });
+    assert.equal((await coursesFor(applicantCookie)).find((record) => record._id === course._id).faculty.name, 'Test Instructor');
+    assert.ok(!(await coursesFor(studentCookie)).some((record) => record._id === course._id));
+    const overview = await (await call('/api/student/student/dashboard', 200, { cookie: applicantCookie })).json();
+    assert.ok(overview.courseRegistrations.enrolledCourses.some((record) => record._id === course._id));
+    await call(applicantPath + '/unenroll/' + course._id, 200, { method: 'POST', cookie: adminCookie });
+    assert.ok(!(await coursesFor(applicantCookie)).some((record) => record._id === course._id));
+
+    const broadcast = { title: 'Student broadcast', message: 'Visible to all students', recipientType: 'students' };
+    const directed = { title: 'Private student notice', message: 'Visible only to the approved applicant',
+      recipientType: 'specific_users', recipients: [applicant._id] };
+    const createNotice = async (data) =>
+      (await call('/api/admin/notifications', 201, { cookie: adminCookie, method: 'POST', data })).json();
+    const publicNotice = await createNotice(broadcast);
+    const privateNotice = await createNotice(directed);
+    const scheduled = await createNotice({
+      ...directed, title: 'Scheduled private notice', scheduledDate: new Date(Date.now() + 60_000).toISOString(),
+    });
+
+    const notificationIds = async (cookie) => {
+      const notices = await (await call('/api/student/student/notifications', 200, { cookie })).json();
+      assert.ok(notices.every((notice) => notice.date && !Object.hasOwn(notice, 'recipients')));
+      return notices.map((notice) => notice.id);
+    };
+    const applicantNotices = await notificationIds(applicantCookie);
+    assert.ok(applicantNotices.includes(publicNotice._id));
+    assert.ok(applicantNotices.includes(privateNotice._id));
+    assert.ok(!applicantNotices.includes(scheduled._id));
+    await call('/api/admin/notifications/' + scheduled._id + '/send', 200, { method: 'PUT', cookie: adminCookie });
+    assert.ok((await notificationIds(applicantCookie)).includes(scheduled._id));
+    const otherNotices = await notificationIds(studentCookie);
+    assert.ok(otherNotices.includes(publicNotice._id));
+    assert.ok(!otherNotices.includes(privateNotice._id));
+    assert.ok(!otherNotices.includes(scheduled._id));
   });
 
   await t.test('socket authorization, persistent sessions, logout and password revocation', async () => {

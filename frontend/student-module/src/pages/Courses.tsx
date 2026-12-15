@@ -1,27 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { dashboardService } from '../services/api';
-import { Course } from '../types';
+import { usePortalData } from '../hooks/usePortalData';
 import './Courses.css';
 
 const Courses: React.FC = () => {
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    const fetchCourses = async () => {
-      try {
-        const data = await dashboardService.getCourses();
-        setCourses(data);
-      } catch (err: any) {
-        setError(err.response?.data?.error || 'Failed to load courses');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchCourses();
-  }, []);
+  const { data, loading, error } = usePortalData(dashboardService.getCourses, 'Failed to load courses.');
+  const courses = data ?? [];
 
   if (loading) {
     return (

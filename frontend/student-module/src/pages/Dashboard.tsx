@@ -1,27 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { dashboardService } from '../services/api';
-import { DashboardData } from '../types';
+import { usePortalData } from '../hooks/usePortalData';
 
 const Dashboard: React.FC = () => {
-  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    const fetchDashboardData = async () => {
-      try {
-        const data = await dashboardService.getDashboard();
-        setDashboardData(data);
-      } catch (err: any) {
-        setError(err.response?.data?.error || 'Failed to load dashboard data');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchDashboardData();
-  }, []);
+  const { data: dashboardData, loading, error } = usePortalData(dashboardService.getDashboard, 'Failed to load dashboard data.');
 
   if (loading) {
     return (
@@ -61,8 +44,6 @@ const Dashboard: React.FC = () => {
     grades,
     attendance,
     fees,
-    accountSettings,
-    documents,
     stats,
     notifications
   } = dashboardData;
@@ -336,8 +317,8 @@ const Dashboard: React.FC = () => {
             <div className="card-body">
               {notifications.length > 0 ? (
                 <div className="list-group list-group-flush">
-                  {notifications.slice(0, 5).map((notification, index) => (
-                    <div key={index} className="list-group-item px-0">
+                  {notifications.slice(0, 5).map(notification => (
+                    <div key={notification.id} className="list-group-item px-0">
                       <div className="d-flex w-100 justify-content-between">
                         <h6 className="mb-1">{notification.title}</h6>
                         <small className="text-muted">

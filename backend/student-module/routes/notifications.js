@@ -16,6 +16,8 @@ const notificationSchema = new mongoose.Schema({
   readBy: [{ type: mongoose.Schema.Types.ObjectId }],
   status: { type: String, default: 'sent' },
   sentAt: { type: Date, default: Date.now },
+  scheduledDate: Date,
+  expiryDate: Date,
 }, { timestamps: true });
 
 function getNotificationModel() {
@@ -27,24 +29,34 @@ function getNotificationModel() {
   }
 }
 
-// Get notifications for student from university_system DB
+async function getStudentNotifications(id, limit) {
+  const now = new Date();
+  const notifications = await getNotificationModel().find({
+    $and: [
+      { $or: [{ status: 'sent' }, { status: 'scheduled', scheduledDate: { $lte: now } }] },
+      { $or: [{ expiryDate: null }, { expiryDate: { $gt: now } }] },
+      { $or: [
+        { student: id, recipientType: { $nin: ['admins', 'faculty'] } },
+        { student: null, recipients: id, recipientType: { $nin: ['admins', 'faculty'] } },
+        { student: null, 'recipients.0': { $exists: false }, recipientType: { $in: ['all', 'students'] } },
+      ] },
+    ],
+  })
+    .select('title message type priority readBy sentAt scheduledDate createdAt status')
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .lean();
+
+  return notifications.map(({ _id, title, message, type, priority, sentAt, scheduledDate, createdAt, status, readBy }) => ({
+    _id, id: _id, title, message, type, priority,
+    date: (status === 'scheduled' ? scheduledDate : sentAt) || createdAt,
+    read: readBy?.some(studentId => String(studentId) === String(id)) ?? false,
+  }));
+}
+
 router.get('/', auth, async (req, res) => {
   try {
-    const Notification = getNotificationModel();
-    const notifications = await Notification.find({
-      $or: [
-        { recipientType: 'all' },
-        { recipientType: 'students' },
-        { recipients: req.student._id },
-        { student: req.student._id },
-      ],
-      status: 'sent',
-    })
-      .sort({ createdAt: -1 })
-      .limit(50)
-      .lean();
-
-    res.json(notifications);
+    res.json(await getStudentNotifications(req.student._id, 50));
   } catch (error) {
     console.error('Notifications error:', error.message);
     res.status(500).json({ error: 'Failed to load notifications' });
@@ -69,6 +81,7 @@ const notifyAdminOfRegistration = async (studentData) => {
   }
 };
 
+router.getStudentNotifications = getStudentNotifications;
 router.notifyAdminOfRegistration = notifyAdminOfRegistration;
 
 module.exports = router;

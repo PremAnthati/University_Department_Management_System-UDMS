@@ -13,7 +13,7 @@ interface Notification {
   status: string;
   priority: string;
   scheduledDate?: string;
-  sentDate?: string;
+  sentAt?: string;
   createdBy: {
     name: string;
     email: string;
@@ -25,13 +25,16 @@ const NotificationManagement: React.FC = () => {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [students, setStudents] = useState<{ _id: string; name?: string; full_name?: string; studentId?: string }[]>([]);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState({
     title: '',
     message: '',
     type: 'announcement',
     recipientType: 'all',
     recipients: [] as string[],
-    priority: 'normal',
+    priority: 'medium',
     scheduledDate: ''
   });
 
@@ -44,29 +47,58 @@ const NotificationManagement: React.FC = () => {
       const response = await api.get('/notifications');
       setNotifications(response.data as Notification[]);
     } catch (error) {
-      console.error('Error fetching notifications:', error);
+      setError('Could not load notifications. Refresh the page to try again.');
     } finally {
       setLoading(false);
     }
   };
 
+  const openForm = async () => {
+    setError('');
+    setShowForm(true);
+    try {
+      const response = await api.get<typeof students>('/students');
+      setStudents(response.data);
+    } catch {
+      setError('Could not load the student list. You can still send a notice to all students.');
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
+    setSaving(true);
     try {
-      await api.post('/notifications', formData);
-      fetchNotifications();
+      await api.post('/notifications', {
+        ...formData,
+        scheduledDate: formData.scheduledDate ? new Date(formData.scheduledDate).toISOString() : undefined,
+      });
       resetForm();
-    } catch (error) {
-      console.error('Error creating notification:', error);
+      await fetchNotifications();
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Could not create the notification.');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleSendNow = async (notificationId: string) => {
+    setError('');
     try {
-      await api.post(`/notifications/${notificationId}/send`);
-      fetchNotifications();
-    } catch (error) {
-      console.error('Error sending notification:', error);
+      await api.put(`/notifications/${notificationId}/send`);
+      await fetchNotifications();
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Could not send the notification.');
+    }
+  };
+
+  const cancelSchedule = async (notificationId: string) => {
+    setError('');
+    try {
+      await api.put(`/notifications/${notificationId}`, { status: 'draft', scheduledDate: null });
+      await fetchNotifications();
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Could not cancel the scheduled delivery.');
     }
   };
 
@@ -77,40 +109,10 @@ const NotificationManagement: React.FC = () => {
       type: 'announcement',
       recipientType: 'all',
       recipients: [],
-      priority: 'normal',
+      priority: 'medium',
       scheduledDate: ''
     });
     setShowForm(false);
-  };
-
-  const getTypeColor = (type: string) => {
-    switch (type) {
-      case 'announcement': return 'type-announcement';
-      case 'reminder': return 'type-reminder';
-      case 'alert': return 'type-alert';
-      case 'grade': return 'type-grade';
-      case 'attendance': return 'type-attendance';
-      default: return 'status-draft';
-    }
-  };
-
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'high': return 'priority-high';
-      case 'normal': return 'priority-normal';
-      case 'low': return 'priority-low';
-      default: return 'priority-normal';
-    }
-  };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'sent': return 'status-sent';
-      case 'scheduled': return 'status-scheduled';
-      case 'draft': return 'status-draft';
-      case 'failed': return 'status-failed';
-      default: return 'status-draft';
-    }
   };
 
   if (loading) {
@@ -160,6 +162,7 @@ const NotificationManagement: React.FC = () => {
 
       <main className="main-content">
         <div className="content-wrapper">
+          {error && !showForm && <p role="alert">{error}</p>}
 
           {/* Stats Overview Cards */}
           <div className="stats-grid">
@@ -200,9 +203,9 @@ const NotificationManagement: React.FC = () => {
           {/* Create Notification Form Modal */}
           {showForm && (
             <div className="modal-overlay" onClick={() => setShowForm(false)}>
-              <div className="modal-content" onClick={e => e.stopPropagation()}>
+              <div className="modal-content" role="dialog" aria-modal="true" aria-labelledby="notification-dialog-title" onClick={e => e.stopPropagation()}>
                 <div className="modal-header">
-                  <h2 className="modal-title">Create New Notification</h2>
+                  <h2 className="modal-title" id="notification-dialog-title">Create notification</h2>
                   <button
                     onClick={() => setShowForm(false)}
                     className="modal-close"
@@ -212,10 +215,11 @@ const NotificationManagement: React.FC = () => {
                 </div>
 
                 <form onSubmit={handleSubmit} className="form">
+                  {error && <p role="alert">{error}</p>}
                   <div className="form-grid">
                     <div className="form-group">
-                      <label className="form-label">Title</label>
-                      <input
+                      <label className="form-label" htmlFor="notification-title">Title</label>
+                      <input id="notification-title"
                         type="text"
                         className="input-field"
                         value={formData.title}
@@ -226,51 +230,67 @@ const NotificationManagement: React.FC = () => {
                     </div>
 
                     <div className="form-group">
-                      <label className="form-label">Type</label>
-                      <select
+                      <label className="form-label" htmlFor="notification-type">Type</label>
+                      <select id="notification-type"
                         className="input-field"
                         value={formData.type}
                         onChange={(e) => setFormData({...formData, type: e.target.value})}
                       >
                         <option value="announcement">Announcement</option>
                         <option value="reminder">Reminder</option>
-                        <option value="alert">Alert</option>
-                        <option value="grade">Grade Update</option>
-                        <option value="attendance">Attendance Notice</option>
+                        <option value="warning">Warning</option>
+                        <option value="info">Information</option>
                       </select>
                     </div>
 
                     <div className="form-group">
-                      <label className="form-label">Recipient Type</label>
-                      <select
+                      <label className="form-label" htmlFor="notification-recipientType">Recipient Type</label>
+                      <select id="notification-recipientType"
                         className="input-field"
                         value={formData.recipientType}
-                        onChange={(e) => setFormData({...formData, recipientType: e.target.value})}
+                        onChange={(e) => setFormData({...formData, recipientType: e.target.value, recipients: []})}
                       >
                         <option value="all">All Users</option>
                         <option value="students">Students Only</option>
                         <option value="faculty">Faculty Only</option>
-                        <option value="specific">Specific Users</option>
+                        <option value="specific_users">Specific student</option>
                       </select>
                     </div>
 
+                    {formData.recipientType === 'specific_users' && (
+                      <div className="form-group">
+                        <label className="form-label" htmlFor="notification-student">Student</label>
+                        <select id="notification-student" className="input-field" required
+                          value={formData.recipients[0] || ''}
+                          onChange={event => setFormData({ ...formData, recipients: event.target.value ? [event.target.value] : [] })}>
+                          <option value="">Select a student</option>
+                          {students.map(student => (
+                            <option key={student._id} value={student._id}>
+                              {student.name || student.full_name || 'Student'} {student.studentId ? `· ${student.studentId}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
                     <div className="form-group">
-                      <label className="form-label">Priority</label>
-                      <select
+                      <label className="form-label" htmlFor="notification-priority">Priority</label>
+                      <select id="notification-priority"
                         className="input-field"
                         value={formData.priority}
                         onChange={(e) => setFormData({...formData, priority: e.target.value})}
                       >
                         <option value="low">Low</option>
-                        <option value="normal">Normal</option>
+                        <option value="medium">Medium</option>
+                        <option value="urgent">Urgent</option>
                         <option value="high">High</option>
                       </select>
                     </div>
                   </div>
 
                   <div className="form-group full-width">
-                    <label className="form-label">Message</label>
-                    <textarea
+                    <label className="form-label" htmlFor="notification-message">Message</label>
+                    <textarea id="notification-message"
                       className="input-field"
                       rows={4}
                       value={formData.message}
@@ -281,8 +301,8 @@ const NotificationManagement: React.FC = () => {
                   </div>
 
                   <div className="form-group full-width">
-                    <label className="form-label">Schedule Date (Optional)</label>
-                    <input
+                    <label className="form-label" htmlFor="notification-scheduledDate">Schedule Date (Optional)</label>
+                    <input id="notification-scheduledDate"
                       type="datetime-local"
                       className="input-field"
                       value={formData.scheduledDate}
@@ -301,6 +321,7 @@ const NotificationManagement: React.FC = () => {
                     </button>
                     <button
                       type="submit"
+                      disabled={saving}
                       className="btn-primary"
                     >
                       {formData.scheduledDate ? 'Schedule Notification' : 'Send Notification'}
@@ -327,8 +348,11 @@ const NotificationManagement: React.FC = () => {
                   <p className="section-subtitle">Complete overview of all sent and scheduled communications</p>
                 </div>
               </div>
-              <div className="section-badge">
-                {notifications.length} total notifications
+              <div className="action-buttons">
+                <div className="section-badge">{notifications.length} total notifications</div>
+                <button type="button" className="action-btn approve" onClick={openForm}>
+                  Create notification
+                </button>
               </div>
             </div>
 
@@ -375,8 +399,8 @@ const NotificationManagement: React.FC = () => {
                         <td>
                           <div className="academic-info">
                             <div className="student-id">Created: {new Date(notification.createdAt).toLocaleDateString()}</div>
-                            {notification.sentDate && (
-                              <div className="student-department">Sent: {new Date(notification.sentDate).toLocaleDateString()}</div>
+                            {notification.sentAt && (
+                              <div className="student-department">Sent: {new Date(notification.sentAt).toLocaleDateString()}</div>
                             )}
                             {notification.scheduledDate && (
                               <div className="student-year">Scheduled: {new Date(notification.scheduledDate).toLocaleDateString()}</div>
@@ -385,7 +409,7 @@ const NotificationManagement: React.FC = () => {
                         </td>
                         <td>
                           <div className="action-buttons">
-                            {notification.status === 'draft' && (
+                            {['draft', 'scheduled'].includes(notification.status) && (
                               <button
                                 onClick={() => handleSendNow(notification._id)}
                                 className="action-btn approve"
@@ -395,7 +419,7 @@ const NotificationManagement: React.FC = () => {
                             )}
                             {notification.status === 'scheduled' && (
                               <button
-                                onClick={() => {/* Handle cancel */}}
+                                onClick={() => cancelSchedule(notification._id)}
                                 className="action-btn reject"
                               >
                                 ❌ Cancel
@@ -422,12 +446,6 @@ const NotificationManagement: React.FC = () => {
                 </div>
                 <h3 className="empty-state-title">No Notifications Yet</h3>
                 <p className="empty-state-description">Start by creating your first notification to communicate with students and faculty.</p>
-                <button
-                  onClick={() => setShowForm(true)}
-                  className="back-button"
-                >
-                  Create First Notification
-                </button>
               </div>
             )}
           </div>

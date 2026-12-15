@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
+const { isObjectIdOrHexString } = require('mongoose');
 const Notification = require('../models/Notification');
+const Student = require('../models/Student');
 const { auth } = require('../middleware/auth');
 
 // Get notifications
@@ -47,7 +49,29 @@ router.get('/:id', auth, async (req, res) => {
 // Create new notification
 router.post('/', auth, async (req, res) => {
   try {
-    const notification = new Notification(req.body);
+    const { title, message, type, recipientType = 'all', priority, scheduledDate, recipients = [] } = req.body;
+    if (recipientType === 'specific_users') {
+      if (!Array.isArray(recipients) || !recipients.length || !recipients.every(isObjectIdOrHexString)) {
+        return res.status(400).json({ message: 'Select at least one student.' });
+      }
+      if (await Student.countDocuments({ _id: { $in: recipients } }) !== new Set(recipients).size) {
+        return res.status(400).json({ message: 'One or more selected students no longer exist.' });
+      }
+    }
+
+    const scheduled = scheduledDate ? new Date(scheduledDate) : null;
+    if (scheduled && !(scheduled.getTime() > Date.now())) {
+      return res.status(400).json({ message: 'Choose a future delivery date.' });
+    }
+
+    const notification = new Notification({
+      title, message, type, recipientType, priority,
+      recipients: recipientType === 'specific_users' ? recipients : [],
+      sender: req.user._id,
+      status: scheduled ? 'scheduled' : 'sent',
+      scheduledDate: scheduled || undefined,
+      sentAt: scheduled ? null : new Date(),
+    });
     const savedNotification = await notification.save();
     const populatedNotification = await Notification.findById(savedNotification._id)
       .populate('sender', 'username email')

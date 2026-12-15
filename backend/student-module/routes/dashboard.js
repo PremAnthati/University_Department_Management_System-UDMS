@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const { auth } = require('../middleware/auth');
 const { getStudentModel } = require('../models/SharedStudent');
+const { getStudentNotifications } = require('./notifications');
 
 const router = express.Router();
 
@@ -75,16 +76,17 @@ const courseSchema = new mongoose.Schema({
   status:           { type: String, enum: ['active', 'inactive', 'cancelled'], default: 'active' },
 }, { timestamps: true });
 
-const notificationSchema = new mongoose.Schema({
-  title:         { type: String, required: true },
-  message:       { type: String, required: true },
-  recipientType: { type: String, enum: ['all', 'students', 'faculty', 'admins', 'specific_users'], default: 'all' },
-  recipients:    [{ type: mongoose.Schema.Types.ObjectId, ref: 'Student' }],
-  student:       { type: mongoose.Schema.Types.ObjectId, ref: 'Student' },
-  priority:      { type: String, enum: ['low', 'medium', 'high', 'urgent'], default: 'medium' },
-  isRead:        { type: Boolean, default: false },
-  status:        { type: String, enum: ['draft', 'scheduled', 'sent', 'failed'], default: 'sent' },
-}, { timestamps: true });
+const facultySchema = new mongoose.Schema({ name: String, email: String });
+
+function getStudentCourses(Course, student) {
+  return Course.find({
+    $or: [{ _id: { $in: student.enrolledCourses || [] } }, { enrolledStudents: student._id }],
+  })
+    .select('-enrolledStudents')
+    .populate('faculty', 'name email')
+    .sort({ courseName: 1, _id: 1 })
+    .lean();
+}
 
 const resultSchema = new mongoose.Schema({
   student:     { type: mongoose.Schema.Types.ObjectId, ref: 'Student', required: true },
@@ -100,12 +102,12 @@ const resultSchema = new mongoose.Schema({
 // ─── Route Helpers ───────────────────────────────────────────────────────────
 function getModels() {
   const db = getAdminDb();
+  getCachedModel(db, 'Faculty', facultySchema);
   return {
     Grade:        getCachedModel(db, 'Grade',        gradeSchema),
     Attendance:   getCachedModel(db, 'Attendance',   attendanceSchema),
     Fee:          getCachedModel(db, 'Fee',           feeSchema),
     Course:       getCachedModel(db, 'Course',        courseSchema),
-    Notification: getCachedModel(db, 'Notification', notificationSchema),
     Result:       getCachedModel(db, 'Result',        resultSchema),
   };
 }
@@ -114,7 +116,7 @@ function getModels() {
 router.get('/', auth, async (req, res) => {
   try {
     const student = req.student;
-    const { Grade, Attendance, Fee, Course, Notification } = getModels();
+    const { Grade, Attendance, Fee, Course } = getModels();
 
     // Run all data fetches in parallel
     const [
@@ -124,20 +126,12 @@ router.get('/', auth, async (req, res) => {
       latestFee,
       notifications,
     ] = await Promise.all([
-      Course.find({ _id: { $in: student.enrolledCourses } }).lean(),
+      getStudentCourses(Course, student),
       Grade.find({ student: student._id, status: { $in: ['published', 'finalized', null] } }).sort({ gradedDate: -1 }).limit(5)
         .populate('course', 'courseCode courseName').populate('faculty', 'name').lean(),
       Attendance.find({ student: student._id }).lean(),
       Fee.findOne({ student: student._id }).sort({ year: -1 }).lean(),
-      Notification.find({
-        $or: [
-          { recipientType: 'all' },
-          { recipientType: 'students' },
-          { recipients: student._id },
-          { student: student._id },
-        ],
-        status: 'sent',
-      }).sort({ createdAt: -1 }).limit(10).lean(),
+      getStudentNotifications(student._id, 10),
     ]);
 
     const totalClasses      = attendanceRecords.length;
@@ -195,10 +189,7 @@ router.get('/', auth, async (req, res) => {
 router.get('/courses', auth, async (req, res) => {
   try {
     const { Course } = getModels();
-    const courses = await Course.find({ _id: { $in: req.student.enrolledCourses } })
-      .populate('faculty', 'name email')
-      .lean();
-    res.json(courses);
+    res.json(await getStudentCourses(Course, req.student));
   } catch (error) {
     console.error('Courses error:', error.message);
     res.status(500).json({ error: 'Failed to fetch courses.' });
@@ -254,17 +245,7 @@ router.get('/attendance', auth, async (req, res) => {
 // ─── GET /api/dashboard/notifications ───────────────────────────────────────
 router.get('/notifications', auth, async (req, res) => {
   try {
-    const { Notification } = getModels();
-    const notifications = await Notification.find({
-      $or: [
-        { recipientType: 'all' },
-        { recipientType: 'students' },
-        { recipients: req.student._id },
-        { student: req.student._id },
-      ],
-      status: 'sent',
-    }).sort({ createdAt: -1 }).lean();
-    res.json(notifications);
+    res.json(await getStudentNotifications(req.student._id, 50));
   } catch (error) {
     console.error('Notifications error:', error.message);
     res.status(500).json({ error: 'Failed to fetch notifications.' });

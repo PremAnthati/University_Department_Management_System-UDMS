@@ -4,6 +4,7 @@ const studentSchema = new mongoose.Schema({
   name: { type: String, required: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   studentId: { type: String, required: true, unique: true },
+  registration_id: { type: String, default() { return this._id.toString(); } },
   department: { type: String, required: true },
   year: { type: Number, required: true },
   semester: { type: String, required: true }, // e.g., "Fall 2024", "Spring 2025"

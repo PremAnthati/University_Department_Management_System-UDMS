@@ -19,7 +19,7 @@ const notificationSchema = new mongoose.Schema({
     enum: ['all', 'students', 'faculty', 'admins', 'specific_users'],
     default: 'all'
   },
-  recipients: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], // For specific users
+  recipients: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Student' }], // For specific users
   student: { type: mongoose.Schema.Types.ObjectId, ref: 'Student' }, // For student-specific notifications
   sender: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin' },
   relatedEntity: {
@@ -37,7 +37,7 @@ const notificationSchema = new mongoose.Schema({
   scheduledDate: { type: Date },
   expiryDate: { type: Date },
   isRead: { type: Boolean, default: false },
-  readBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+  readBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Student' }],
   status: {
     type: String,
     enum: ['draft', 'scheduled', 'sent', 'failed'],

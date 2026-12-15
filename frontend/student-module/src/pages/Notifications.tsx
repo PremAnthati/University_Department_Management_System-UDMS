@@ -1,27 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { dashboardService } from '../services/api';
-import { Notification } from '../types';
+import { usePortalData } from '../hooks/usePortalData';
 import './Notifications.css';
 
 const Notifications: React.FC = () => {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    const fetchNotifications = async () => {
-      try {
-        const data = await dashboardService.getNotifications();
-        setNotifications(data);
-      } catch (err: any) {
-        setError(err.response?.data?.error || 'Failed to load notifications');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchNotifications();
-  }, []);
+  const { data, loading, error } = usePortalData(dashboardService.getNotifications, 'Failed to load notifications.');
+  const notifications = data ?? [];
 
   if (loading) {
     return (
@@ -65,9 +49,9 @@ const Notifications: React.FC = () => {
           </div>
           <div className="card-body p-0">
             <div className="list-group list-group-flush">
-              {notifications.map((notification, index) => (
+              {notifications.map(notification => (
                 <div
-                  key={notification.id || index}
+                  key={notification.id}
                   className="list-group-item px-4 py-3"
                 >
                   <div className="d-flex justify-content-between align-items-start">

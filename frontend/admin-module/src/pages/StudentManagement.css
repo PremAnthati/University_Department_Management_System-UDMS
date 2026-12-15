@@ -680,3 +680,33 @@
     padding: 0.375rem 0.75rem;
   }
 }
+.student-enrollment-panel {
+  margin: 0 1.5rem 1rem;
+  padding: 1rem;
+  border: 1px solid #cad9cf;
+  border-radius: 0.75rem;
+}
+
+.student-enrollment-panel h3 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.student-enrollment-panel form,
+.student-enrollment-panel li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.student-enrollment-panel select {
+  max-width: 100%;
+  min-height: 2.25rem;
+}
+
+.student-enrollment-panel button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

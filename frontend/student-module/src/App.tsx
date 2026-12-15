@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
+import RequestAccess from './pages/RequestAccess';
 import Dashboard from './pages/Dashboard';
 import Profile from './pages/Profile';
 import Courses from './pages/Courses';
@@ -20,6 +21,7 @@ function App() {
         <div className="App student-app">
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/request-access" element={<RequestAccess />} />
             <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
               <Route index element={<Navigate to="/dashboard" replace />} />
               <Route path="dashboard" element={<Dashboard />} />

@@ -91,3 +91,41 @@
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+.portal-sign-in-alternate {
+  margin: 1rem 0 0;
+  text-align: center;
+}
+
+.portal-sign-in-alternate a {
+  color: #245740;
+  font-weight: 650;
+}
+
+.portal-request-card {
+  width: min(100%, 520px);
+}
+
+.portal-request-card fieldset {
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.portal-request-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.portal-request-card select {
+  width: 100%;
+  min-height: 46px;
+  padding: 9px 12px;
+  border: 1px solid #b9c8bd;
+  border-radius: 8px;
+  background: #fff;
+  color: #183329;
+  font: inherit;
+}

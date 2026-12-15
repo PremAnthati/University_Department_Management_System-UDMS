@@ -8,7 +8,7 @@ UDMS is a web application for managing university department records and giving 
 | --- | --- |
 | Administrator portal | Review student registrations, manage student and faculty records, maintain departments and courses, manage enrollment, record attendance, publish and finalize grades, send in-app notices, and manage reports, resources, and inventory. |
 | Student portal | View your dashboard, enrolled courses, attendance, grades, results, fees, and notifications. Update permitted profile fields and change your password. |
-| Registration API | Submit a student application and look up active departments and courses. An administrator must approve and activate the account before the student can sign in. |
+| Student access requests | Use **Request student access** on the sign-in page to submit an application. An administrator can approve or decline it from **Students**. |
 | Landing page | Open the administrator or student portal from one public URL. |
 
 The fee screen displays records and payment status. Notification records are delivered in-app through the student API. The Socket.IO connection provides authenticated student rooms. Faculty records are managed in the administrator portal.
@@ -42,10 +42,15 @@ The sample configuration uses `mongodb://127.0.0.1:27017/university_system`. Set
 
 1. With an empty database, set `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` in your local `.env` or your deployment's secret settings. The password must contain at least 16 characters and fit within 72 UTF-8 bytes.
 2. Start the application. It creates the first administrator only while the administrator collection is empty. Remove the two bootstrap settings once the administrator account exists.
-3. Sign in at `/admin` and open **Students** to find pending registrations. Public student registration uses `POST /api/student/auth/register` with the student's `name`, `email`, `studentId`, `department`, `year`, `semester`, and `password`.
-4. Approve the application. The student can then sign in at `/student` using their registered email and password.
+3. On the student sign-in page, select **Request student access** and submit the form. Its public API is `POST /api/student/auth/register` with the student's `name`, `email`, `studentId`, `department`, `year`, `semester`, and `password`.
+4. Sign in at `/admin` and open **Students → Pending Approvals**. Approve or reject the request. Approved students can sign in at `/student` using their registered email and password.
 
 When connecting to a database that already contains administrator accounts, use an existing administrator login.
+
+### Course assignments and notifications
+
+- In **Admin → Students**, find the student, select **Manage courses**, then assign or remove a course. The student sees the resulting enrollment in **My Courses** and on their dashboard.
+- In **Admin → Notifications**, select **Create notification**. Choose **Students Only** or select a specific student. Immediate notices appear in the student's **Notifications** and dashboard. Those pages refresh their data every 30 seconds while open.
 
 ## Architecture and project layout
 

@@ -53,14 +53,22 @@ function proxyHttp(port, prefix, targetPrefix = '/api') {
       method: req.method,
       headers: forwardedHeaders(req, port),
     }, (proxyResponse) => {
+      if (res.destroyed) {
+        proxyResponse.destroy();
+        return;
+      }
+      proxyResponse.on('error', () => res.destroy());
       res.writeHead(proxyResponse.statusCode, proxyResponse.headers);
       proxyResponse.pipe(res);
     });
 
     proxyRequest.on('error', () => {
-      if (!res.headersSent) {
+      if (!res.headersSent && !res.destroyed) {
         res.status(502).json({ error: 'Application service is unavailable' });
       }
+    });
+    res.once('close', () => {
+      if (!res.writableFinished) proxyRequest.destroy();
     });
     req.pipe(proxyRequest);
   };
@@ -112,7 +120,22 @@ function proxyWebSocket(request, socket, head) {
     headers: forwardedHeaders(request, studentPort),
   });
 
+  let upstreamSocket;
+  function closeUpstream() {
+    if (upstreamSocket) upstreamSocket.destroy();
+    else proxyRequest.destroy();
+  }
+  socket.on('error', closeUpstream);
+  socket.once('close', closeUpstream);
+
   proxyRequest.on('upgrade', (response, proxySocket, proxyHead) => {
+    upstreamSocket = proxySocket;
+    proxySocket.on('error', () => socket.destroy());
+    proxySocket.once('close', () => socket.destroy());
+    if (socket.destroyed) {
+      proxySocket.destroy();
+      return;
+    }
     socket.write(`HTTP/1.1 101 Switching Protocols\r\n${Object.entries(response.headers)
       .map(([name, value]) => `${name}: ${value}`)
       .join('\r\n')}\r\n\r\n`);

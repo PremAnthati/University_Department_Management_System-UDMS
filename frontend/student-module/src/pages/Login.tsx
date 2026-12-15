@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { authService } from '../services/api';
 import './Login.css';
@@ -53,6 +53,7 @@ const Login: React.FC = () => {
             {isLoading ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
+        <p className="portal-sign-in-alternate"><Link to="/request-access">Request student access</Link></p>
       </div>
     </main>
   );
