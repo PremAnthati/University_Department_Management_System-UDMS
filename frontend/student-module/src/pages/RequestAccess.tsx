@@ -43,7 +43,14 @@ export default function RequestAccess() {
       });
       setSubmitted(true);
     } catch (err: any) {
-      setError(err.response?.data?.error || err.response?.data?.errors?.[0]?.msg || 'Could not send your request. Try again.');
+      const data = err.response?.data;
+      if (data?.errors?.[0]) {
+        // Validation error: show field + message
+        const { msg, path } = data.errors[0];
+        setError(`${path}: ${msg}`);
+      } else {
+        setError(data?.error || 'Could not send your request. Try again.');
+      }
     } finally {
       setSending(false);
     }

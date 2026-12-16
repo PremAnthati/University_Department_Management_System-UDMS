@@ -172,7 +172,13 @@ The Docker build context excludes environment files, local database exports, ins
 
 ## Code0 development activities
 
-The Code0 portion of the Frigga Cloud assessment is pending. The assessment calls for three to five activities using the Code0 VS Code extension, with the task, the extension's contribution, the independent verification, and the result recorded for each.
+These activities used the Code0 VS Code extension to trace application behavior and improve a validation message. The checks were run against an isolated database with sample records.
+
+| Activity | What Code0 helped with | Independent check | Outcome |
+| --- | --- | --- | --- |
+| Student access and approval | Traced the request form, API routing, MongoDB student record, administrator approval, and sign-in eligibility. | Checked the route and eligibility code, then exercised request submission, approval, and student sign-in in Chrome. The integration suite also covered pending and rejected sign-in attempts. | A pending or rejected student could not sign in. Approval set the account to approved and active, allowing sign-in. |
+| Student notification visibility | Explained how the query selects broadcasts and targeted notices, and located the assertions for two different students. | Ran the [integration suite](backend/tests/security.test.js) to check both students' responses, then confirmed a targeted notice appeared in the intended student's browser. Also checked the query's delivery-date condition for scheduled notices. | Both students saw the broadcast. Only the intended student saw the targeted notice. A future-scheduled notice stayed hidden until sent in the test. |
+| Access request validation feedback | Updated the form to display the backend's first validation error together with its field name. | Submitted a whitespace-only name in Chrome, confirmed the validation banner identified the name field, then corrected the name and resubmitted. | The error identified which field to fix, and the corrected request reached the administrator approval queue. |
 
 ## Tests, smoke checks, and troubleshooting
 
