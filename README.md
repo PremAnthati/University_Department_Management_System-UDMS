@@ -13,6 +13,25 @@ UDMS is a web application for managing university department records and giving 
 
 The fee screen displays records and payment status. Notification records are delivered in-app through the student API. The Socket.IO connection provides authenticated student rooms. Faculty records are managed in the administrator portal.
 
+## Live demo and screenshots
+
+[Open the deployed UDMS application](https://udms-4l1o.onrender.com/).
+
+The screenshots show one complete workflow in a temporary database with sample records.
+
+1. A student opens **Request student access** from the sign-in page and submits their details.
+2. An administrator reviews the request in **Students → Pending Approvals** and approves or rejects it.
+3. After approval, the administrator assigns a course through **Manage courses** and sends a notice to that student.
+4. The student signs in and checks **My Courses** and **Notifications**.
+
+| Student access request | Administrator approval |
+| --- | --- |
+| ![Student access request form with fields for university details](docs/demo/student-access-request.png) | ![Pending student application with Approve and Reject actions](docs/demo/admin-pending-approval.png) |
+
+| Assigned course in the student portal | Targeted notice in the student portal |
+| --- | --- |
+| ![My Courses showing Applied Computing for the approved student](docs/demo/student-courses.png) | ![Notifications showing the welcome message sent to the approved student](docs/demo/student-notifications.png) |
+
 ## Quick start
 
 **Requirements** — Node.js 22 or later, npm, Bash, and a reachable MongoDB server. Use an existing Atlas database or run MongoDB locally. The integration tests also require the `mongod` executable.
@@ -150,6 +169,10 @@ Throttled HTTP requests receive `429 Too Many Requests` and a `Retry-After` head
 5. Trigger subsequent deployments from Render after updating the branch. Automatic deployments are disabled in the checked-in Blueprint.
 
 The Docker build context excludes environment files, local database exports, installed dependencies, and generated builds. For an existing-database migration, back up the source, restore into an empty target, compare collection counts and indexes, then switch `MONGO_URI`. Preserve the source until application checks against Atlas pass.
+
+## Code0 development activities
+
+The Code0 portion of the Frigga Cloud assessment is pending. The assessment calls for three to five activities using the Code0 VS Code extension, with the task, the extension's contribution, the independent verification, and the result recorded for each.
 
 ## Tests, smoke checks, and troubleshooting
 
